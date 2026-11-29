@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { mergeHeard } from './heard.js'
+import { readJson } from './storage.js'
 
 // Keeps favourites, recents, modes, current station and listening history the same on every device,
 // through a secret gist on the user's GitHub account (no server of our own).
@@ -16,13 +17,6 @@ const PULL_EVERY = 5 * 60_000
 
 export const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=Radio%20(synchro)'
 
-function readJson(key, fallback) {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback
-  } catch {
-    return fallback
-  }
-}
 const writeRaw = (key, value) => {
   try {
     setItem.call(localStorage, key, value)

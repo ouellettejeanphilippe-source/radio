@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { md5 } from './md5.js'
+import { readJson, writeJson } from './storage.js'
 
 // Sends the songs heard on stations with a tracklist to ListenBrainz and/or Last.fm.
 // Everything happens in the browser: the ListenBrainz token and the Last.fm session stay in localStorage.
@@ -14,20 +15,6 @@ const CLIENT = 'Radio'
 const LFM_KEY = import.meta.env.VITE_LASTFM_KEY || ''
 const LFM_SECRET = import.meta.env.VITE_LASTFM_SECRET || ''
 
-function readJson(key, fallback) {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback
-  } catch {
-    return fallback
-  }
-}
-const writeJson = (key, value) => {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    // Storage full or blocked: scrobbling still works for this session.
-  }
-}
 
 // --- Song titles -----------------------------------------------------------------------------
 
@@ -289,9 +276,16 @@ const MIN_LENGTH = 30
 const MAX_NEEDED = 240
 const NOW_PLAYING_AFTER = 5
 
+// Which line of the tracklist is playing at second t (-1 before the first one).
+export function trackIndex(tracks, t) {
+  if (!tracks || !(t >= 0)) return -1
+  let found = -1
+  for (let i = 0; i < tracks.length && tracks[i][0] <= t; i++) found = i
+  return found
+}
+
 function segmentAt(tracks, t, duration) {
-  let i = -1
-  while (i + 1 < tracks.length && tracks[i + 1][0] <= t) i++
+  const i = trackIndex(tracks, t)
   if (i < 0) return null
   const end = tracks[i + 1]?.[0] ?? duration
   return { index: i, start: tracks[i][0], length: end - tracks[i][0], title: tracks[i][1] }

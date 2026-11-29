@@ -53,13 +53,7 @@ export function addHeard(videoId, a, b, d) {
   return all
 }
 
-export function clearHeard(videoId) {
-  const all = readHeard()
-  // Kept as an empty record so the reset also reaches the other devices (see mergeHeard).
-  if (all[videoId]) all[videoId] = { d: all[videoId].d, iv: [], t: Date.now(), r: Date.now() }
-  writeHeard(all)
-  return all
-}
+export const clearHeard = (videoId) => clearHeardOf([{ id: videoId }])
 
 // Combines two devices' histories: what was heard on either counts, unless one side restarted
 // the station after the other's last listen.
@@ -150,6 +144,8 @@ export function liveSpot(list) {
 // The one after `id`, for when the clock and the recording's real length don't quite agree.
 export const following = (list, id) => list[(list.findIndex((r) => r.id === id) + 1) % list.length]
 
+// Starts recordings over. Each is kept as an empty record so the reset also reaches the other
+// devices (see mergeHeard).
 export function clearHeardOf(list) {
   const all = readHeard()
   for (const { id } of list) if (all[id]) all[id] = { d: all[id].d, iv: [], t: Date.now(), r: Date.now() }

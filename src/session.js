@@ -201,3 +201,10 @@ export function mediaKey(name, handler) {
     // Not a key this browser has.
   }
 }
+
+// What shows outside the page: the tab's title and, on the lock screen, the notification and a
+// car's display, the song when known, otherwise the station.
+export function showOutside(title, media) {
+  document.title = title
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata(media)
+}
