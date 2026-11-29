@@ -29,9 +29,6 @@ export function parseYouTubeId(value) {
 // is its key at Mixcloud, which starts with a slash. Mixcloud's player takes the same orders and
 // gives the same reports as YouTube's (see mixcloud.js), so one set of rules runs both.
 const onMixcloud = (id) => id.startsWith('/')
-// The player of the recording that is loaded, once it takes orders.
-const pick = (mixRef, playerRef, readyRef, videoIdRef) =>
-  videoIdRef.current && onMixcloud(videoIdRef.current) ? mixRef.current : readyRef.current ? playerRef.current : null
 
 export function useYouTubePlayer(hostRef, live, mixHostRef) {
   const playerRef = useRef(null)
@@ -67,6 +64,10 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
   const [heard, setHeard] = useState(readHeard)
   const [volume, setVolumeState] = useState(() => Number(localStorage.getItem('radio:volume') ?? 80))
   const volumeRef = useRef(volume)
+  // Whether the recording that is loaded is a show of Mixcloud's.
+  const isMix = () => Boolean(videoIdRef.current && onMixcloud(videoIdRef.current))
+  // The player of the recording that is loaded, once it takes orders.
+  const pick = () => (isMix() ? mixRef.current : readyRef.current ? playerRef.current : null)
 
   useEffect(() => {
     let cancelled = false
@@ -75,7 +76,7 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
     const S = { ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3 }
     // The player that isn't the loaded recording's has just been told to stop: its word on that
     // is not this recording's.
-    const mine = (e) => e.target === (videoIdRef.current && onMixcloud(videoIdRef.current) ? mixRef.current : playerRef.current)
+    const mine = (e) => e.target === (isMix() ? mixRef.current : playerRef.current)
     const events = {
       onStateChange: (e) => {
         if (!mine(e)) return
@@ -176,7 +177,7 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
       return
     }
     const t = setInterval(() => {
-      const p = pick(mixRef, playerRef, readyRef, videoIdRef)
+      const p = pick()
       if (!p?.getCurrentTime || needsStartRef.current) return
       const current = p.getCurrentTime()
       const duration = p.getDuration()
@@ -261,7 +262,7 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
 
   // Live: jump to where the broadcast is now.
   const goLive = useCallback(() => {
-    const p = pick(mixRef, playerRef, readyRef, videoIdRef)
+    const p = pick()
     if (!p || needsStartRef.current) return
     // Several recordings: the clock may be in another one by now.
     if (listRef.current) {
@@ -277,7 +278,7 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
   }, [start])
 
   const toggle = useCallback(() => {
-    const p = pick(mixRef, playerRef, readyRef, videoIdRef)
+    const p = pick()
     if (!p) return
     // Still tuning in counts as playing, as on the key: pressed then, it stops the station.
     // (1 and 3: playing and buffering, in YouTube's numbers.)
@@ -294,14 +295,14 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
 
   // Quiet, whatever it was doing: playing, or still tuning in.
   const pause = useCallback(() => {
-    const p = pick(mixRef, playerRef, readyRef, videoIdRef)
+    const p = pick()
     if (!p) return
     userPausedRef.current = true
     p.pauseVideo()
   }, [])
 
   const seek = useCallback((t) => {
-    const p = pick(mixRef, playerRef, readyRef, videoIdRef)
+    const p = pick()
     if (!p) return
     lastRef.current = null
     p.seekTo(t, true)
@@ -313,7 +314,7 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
   // song played twice or one that isn't wanted gets passed, and it shouldn't come back later as
   // a stretch still to hear.
   const skipTo = useCallback((t, by) => {
-    const p = pick(mixRef, playerRef, readyRef, videoIdRef)
+    const p = pick()
     if (!p || needsStartRef.current) return
     const d = p.getDuration()
     if (!(d > 0)) return

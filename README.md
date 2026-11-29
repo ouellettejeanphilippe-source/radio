@@ -74,6 +74,15 @@ Elles sont affichées assombries et recadrées; les crédits sont aussi au bas d
 
 L'app vérifie s'il y a une version plus récente quand on y revient, puis aux 15 minutes (`src/update.js`). Si rien ne joue, elle se recharge toute seule; sinon la roue dentée s'allume et « Réglages » offre « Passer à la nouvelle version ». Le bas des réglages indique la version qui roule. Sans ça, une app installée garde son ancien code tant qu'elle reste ouverte, et GitHub Pages laisse la page en cache dix minutes.
 
+## Organisation du code
+
+- `App.jsx` : l'état de l'app (poste en cours, couches ouvertes, touches) et l'écran d'accueil.
+- Les écrans et morceaux d'écran, un par fichier : `Cover.jsx` (logo ou nom du poste, image de fond), `Carousel.jsx` (la rangée de logos), `RadioWheel.jsx` (la roue), `GamePicker.jsx`, `Directory.jsx` (liste et recherche), `Tracklist.jsx`, `Dial.jsx`, `Settings.jsx`, `icons.jsx`.
+- `catalog.js` : les postes tels que l'app s'en sert (enregistrement, liste de chansons, recherche), à partir de `stations.js` et `meta.json`.
+- Le son : `youtube.js` (un seul jeu de règles pour les deux lecteurs, YouTube et `mixcloud.js`, qui se présente comme celui de YouTube), `stream.js` (vrais postes), `heard.js` (bouts entendus), `static.js`.
+- Le téléphone et l'appareil : `session.js`, `device.js` (écran allumé, batterie, taille), `gestures.js` (glissements, doigt appuyé).
+- Ce qui est gardé entre les visites : `storage.js` (`useStored`), `sync.js`, `scrobble.js`.
+
 ## Développement
 
 ```sh

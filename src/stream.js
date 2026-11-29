@@ -8,6 +8,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 // plays in its own country).
 const SLOW = 15_000
 
+// Stops an element and drops its connection to the stream.
+function letGo(a) {
+  a.pause()
+  a.removeAttribute('src')
+  a.load()
+}
+
 export function useStream(volume) {
   const audio = useRef(null)
   const url = useRef(null)
@@ -23,6 +30,13 @@ export function useStream(volume) {
     const a = new Audio()
     a.preload = 'none'
     audio.current = a
+    // The stream stopped by itself: how it then shows.
+    const ends = (as) => () => {
+      if (!wanted.current) return
+      wanted.current = false
+      clearTimeout(timer.current)
+      setStatus(as)
+    }
     const sounding = () => {
       if (!wanted.current) return
       heard.current = true
@@ -31,19 +45,9 @@ export function useStream(volume) {
     }
     const starving = () => wanted.current && setStatus('buffering')
     // The stream broke off, or never came.
-    const lost = () => {
-      if (!wanted.current) return
-      wanted.current = false
-      clearTimeout(timer.current)
-      setStatus('error')
-    }
+    const lost = ends('error')
     // Stopped from outside (a call, another app taking the sound): it shows as paused.
-    const hushed = () => {
-      if (!wanted.current) return
-      wanted.current = false
-      clearTimeout(timer.current)
-      setStatus('paused')
-    }
+    const hushed = ends('paused')
     a.addEventListener('playing', sounding)
     a.addEventListener('waiting', starving)
     a.addEventListener('error', lost)
@@ -52,9 +56,7 @@ export function useStream(volume) {
     return () => {
       wanted.current = false
       clearTimeout(timer.current)
-      a.pause()
-      a.removeAttribute('src')
-      a.load()
+      letGo(a)
     }
   }, [])
 
@@ -89,11 +91,7 @@ export function useStream(volume) {
     const a = audio.current
     wanted.current = false
     clearTimeout(timer.current)
-    if (a) {
-      a.pause()
-      a.removeAttribute('src')
-      a.load()
-    }
+    if (a) letGo(a)
     setStatus(as)
   }, [])
 
