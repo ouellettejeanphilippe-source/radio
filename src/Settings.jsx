@@ -350,7 +350,10 @@ const AWAKE_MODES = [
   { id: 'never', label: 'Jamais' },
 ]
 
-export default function Settings({ count, total, live, onLive, controls, onControls, recording, keys, onKeys, awake, onAwake, updateReady, lastStatus, onClose }) {
+// The sleep timer's choices, in minutes.
+const SLEEP_MODES = [15, 30, 60]
+
+export default function Settings({ sleep, onSleep, count, total, live, onLive, controls, onControls, recording, keys, onKeys, awake, onAwake, updateReady, lastStatus, onClose }) {
   const settings = useScrobbleSettings()
   return (
     <div className="wheel-backdrop" onClick={onClose}>
@@ -372,6 +375,24 @@ export default function Settings({ count, total, live, onLive, controls, onContr
             </span>
             <input type="checkbox" role="switch" className="switch" checked={live} onChange={(e) => onLive(e.target.checked)} />
           </label>
+        </section>
+        <section>
+          <div className="choice-row">
+            <b id="sleep-legend">Minuterie d'arrêt</b>
+            <div className="modes modes--four" role="group" aria-labelledby="sleep-legend">
+              <button className="mode-key" aria-pressed={!sleep} onClick={() => onSleep(null)}>
+                Non
+              </button>
+              {SLEEP_MODES.map((min) => (
+                <button key={min} className="mode-key" aria-pressed={sleep?.min === min} onClick={() => onSleep(min)}>
+                  {min} min
+                </button>
+              ))}
+            </div>
+            <p className="scrobble-help" role="status">
+              {sleep ? `La radio s'arrête à ${timeLabel(sleep.at)}.` : "Pour s'endormir avec la radio : elle s'arrête toute seule."}
+            </p>
+          </div>
         </section>
         <section>
           <label className="switch-row">

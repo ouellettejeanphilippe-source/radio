@@ -35,6 +35,25 @@ export const STATIONS_PLAYABLE = STATIONS.map((st) => {
   const songs = tracks?.map(([, title]) => Boolean(parseSong(title, videoId)))
   return { ...st, videoId, talk: talkOf(st, videoId), tracks, songs, search }
 }).filter((st) => st.videoId || st.link)
+// Every song of every list, for the search: made the first time it is asked for.
+let songs
+const allSongs = () =>
+  (songs ??= STATIONS_PLAYABLE.flatMap((station) =>
+    (station.tracks ?? []).flatMap(([start, line]) => {
+      const song = parseSong(line, station.videoId)
+      return song ? [{ station, start, ...song, search: fold(`${song.artist} ${song.track}`) }] : []
+    }),
+  ))
+// What a search finds: the stations and the songs that have all its words, in any order.
+export function find(query) {
+  const words = fold(query).split(/\s+/).filter(Boolean)
+  const has = (x) => words.every((w) => x.search.includes(w))
+  return {
+    stations: STATIONS_PLAYABLE.filter(has),
+    // (One or two letters would bring half of them.)
+    songs: words.join('').length > 2 ? allSongs().filter(has) : [],
+  }
+}
 // The ones with a recording, as opposed to the real stations, which open elsewhere: what the
 // shuffle, the eras and the counts are about.
 export const RECORDINGS = STATIONS_PLAYABLE.filter((st) => st.videoId)

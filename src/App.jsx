@@ -55,7 +55,7 @@ const Bars = () => (
   </span>
 )
 
-const FAILED = 'Ne joue pas en ce moment'
+const failure = () => (navigator.onLine === false ? 'Pas de connexion' : 'Ne joue pas en ce moment')
 
 // The wheels that aren't a game's.
 const EXTRAS = { favs: 'Favoris', recent: 'Récemment écoutés' }
@@ -93,6 +93,8 @@ export default function App() {
   // A newer version is on the server, and couldn't be taken without interrupting something.
   const [updateReady, setUpdateReady] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // The sleep timer: { min, at }, how long was asked for and when the radio stops. For this visit.
+  const [sleep, setSleep] = useState(null)
   const [scrobbleError, setScrobbleError] = useState(null)
   // Whether a held finger has already tuned a station on this device: the hint can then go.
   const [knowsWheel, setKnowsWheel] = useStored(KNOWS_WHEEL_KEY, false)
@@ -154,7 +156,8 @@ export default function App() {
     }
   }, [status])
 
-  function tune(st) {
+  // `at`: the second to begin at, for a song that was asked for.
+  function tune(st, at) {
     // (A stream plays in the page itself: the phone's controls are the app's without help.)
     if (controls && !st.stream) holdSession(true)
     stopStatic.current?.()
@@ -167,7 +170,7 @@ export default function App() {
       air.play(st.stream)
     } else {
       air.stop()
-      yt.load(st.videoId, st.length, st.shows)
+      yt.load(st.videoId, st.length, st.shows, at)
     }
   }
 
@@ -178,7 +181,7 @@ export default function App() {
   function playStation(st) {
     if (!playable(st)) return bringUp(st)
     if (st.id !== loadedId) return tune(st)
-    if (st.id === currentId) return toggleSound()
+    if (st.id === currentId) return status === 'error' ? tune(st) : toggleSound()
     // Back on the station that was left for one that opens elsewhere: it carries on.
     setCurrentId(st.id)
     if (!isPlaying) toggleSound()
@@ -201,7 +204,8 @@ export default function App() {
       // From the keyboard; the key on the screen is a link of its own.
       remember(current)
       window.open(elsewhere(current), '_blank', 'noopener')
-    } else if (isCurrentLoaded) toggleSound()
+    } else if (isCurrentLoaded && status !== 'error') toggleSound()
+    // Not on yet, or it didn't come: (again) from the start.
     else tune(current)
   }
 
@@ -243,7 +247,7 @@ export default function App() {
     if (!current) return want && stations[0] && playStation(stations[0])
     // A key of the phone can't open another app.
     if (!playable(current)) return
-    if (!isCurrentLoaded) return want && tune(current)
+    if (!isCurrentLoaded || status === 'error') return want && tune(current)
     if (want !== isPlaying) toggleSound()
   }
 
@@ -493,6 +497,18 @@ export default function App() {
     }
   }, [])
 
+  // The sleep timer runs out: the radio stops, as with the pause key. The clock is looked at rather
+  // than waited for, since a phone can put a long wait to sleep.
+  useEffect(() => {
+    if (!sleep) return
+    const t = setInterval(() => {
+      if (Date.now() < sleep.at) return
+      setSleep(null)
+      actions.current.setPlaying(false)
+    }, 1000)
+    return () => clearInterval(t)
+  }, [sleep])
+
   // Back from Last.fm's login page with ?token=: finish connecting.
   useEffect(() => {
     finishLastfmLogin().then(
@@ -719,7 +735,7 @@ export default function App() {
               </span>
               {failed ? (
                 <span className="now-song is-error" role="alert">
-                  {FAILED}
+                  {failure()}
                 </span>
               ) : piece ? (
                 <span className="now-song now-song--piece">
@@ -857,7 +873,7 @@ export default function App() {
             {volume}
             {failed && (
               <p className="error" role="alert">
-                Cette station ne joue pas en ce moment. Essaie-en une autre.
+                {failure()}. La touche lecture réessaie.
               </p>
             )}
           </div>
@@ -869,6 +885,8 @@ export default function App() {
         <Settings
           count={countScrobblable(stations)}
           total={RECORDINGS.length}
+          sleep={sleep}
+          onSleep={(min) => setSleep(min && { min, at: Date.now() + min * 60_000 })}
           live={live}
           onLive={changeLive}
           controls={controls}
@@ -886,11 +904,12 @@ export default function App() {
 
       {searching && (
         <Directory
-          stations={stations}
           currentId={currentId}
           favs={favs}
-          onPick={(st) => {
-            if (st.id !== loadedId) playStation(st)
+          onPick={(st, at) => {
+            // A song: from its start, whatever is on. A broadcast can't be moved to it.
+            if (at != null && !live) tune(st, at)
+            else if (st.id !== loadedId) playStation(st)
             setSearching(false)
           }}
           onClose={() => setSearching(false)}

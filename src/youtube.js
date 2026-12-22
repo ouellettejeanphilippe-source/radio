@@ -1,15 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { addHeard, clearHeard, clearHeardOf, following, liveSpot, liveStart, pickRecording, pickStart, readHeard } from './heard.js'
 import { MixPlayer } from './mixcloud.js'
+import { readJson, writeJson } from './storage.js'
+
+// A recording that hasn't begun after this long is said not to play. (Long enough for an ad to go
+// by first; should it begin after all, it shows as playing again.)
+const SLOW = 30_000
 
 let apiPromise
 function loadApi() {
   if (!apiPromise) {
-    apiPromise = new Promise((resolve) => {
+    apiPromise = new Promise((resolve, reject) => {
       if (window.YT?.Player) return resolve(window.YT)
       window.onYouTubeIframeAPIReady = () => resolve(window.YT)
       const s = document.createElement('script')
       s.src = 'https://www.youtube.com/iframe_api'
+      s.onerror = () => {
+        // Offline, or blocked: the next station asked for tries again.
+        s.remove()
+        apiPromise = null
+        reject(new Error('YouTube'))
+      }
       document.head.appendChild(s)
     })
   }
@@ -50,7 +61,13 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
     liveRef.current = live
   })
   const readyRef = useRef(false)
+  // Asked for before YouTube's player was there to take it.
   const pendingRef = useRef(null)
+  // Stopped while it was still pending: the player has never been given it.
+  const unsentRef = useRef(false)
+  // Brings YouTube's player, when an earlier try didn't.
+  const connectRef = useRef(null)
+  const slowRef = useRef(null)
   const videoIdRef = useRef(null)
   // Applied on the first PLAYING event, once the duration is known.
   const needsStartRef = useRef(false)
@@ -62,7 +79,7 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
   const [status, setStatus] = useState('idle')
   const [time, setTime] = useState({ current: 0, duration: 0 })
   const [heard, setHeard] = useState(readHeard)
-  const [volume, setVolumeState] = useState(() => Number(localStorage.getItem('radio:volume') ?? 80))
+  const [volume, setVolumeState] = useState(() => Number(readJson('radio:volume', 80)))
   const volumeRef = useRef(volume)
   // Whether the recording that is loaded is a show of Mixcloud's.
   const isMix = () => Boolean(videoIdRef.current && onMixcloud(videoIdRef.current))
@@ -99,6 +116,7 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
             lastRef.current = null
           }
           failsRef.current = 0
+          clearTimeout(slowRef.current)
           setStatus('playing')
         } else if (e.data === S.PAUSED) {
           // The embed pauses itself when the page is hidden (phone switched to another app).
@@ -129,11 +147,13 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
           goneRef.current.push(videoIdRef.current)
           return nextRef.current('failed')
         }
+        clearTimeout(slowRef.current)
         setStatus('error')
       },
     }
     eventsRef.current = events
-    loadApi().then((YT) => {
+    let connecting = false
+    const make = (YT) => {
       if (cancelled) return
       const el = document.createElement('div')
       host.appendChild(el)
@@ -153,7 +173,20 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
           ...events,
         },
       })
-    })
+    }
+    const connect = () => {
+      if (connecting || playerRef.current) return
+      connecting = true
+      loadApi()
+        .then(make, () => {
+          if (cancelled || !pendingRef.current) return
+          clearTimeout(slowRef.current)
+          setStatus('error')
+        })
+        .finally(() => (connecting = false))
+    }
+    connectRef.current = connect
+    connect()
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') hiddenAtRef.current = Date.now()
       else visibleAtRef.current = Date.now()
@@ -161,6 +194,7 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       cancelled = true
+      clearTimeout(slowRef.current)
       document.removeEventListener('visibilitychange', onVisibility)
       playerRef.current?.destroy()
       playerRef.current = null
@@ -203,6 +237,7 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
         else pendingRef.current = null
       }
       videoIdRef.current = videoId
+      unsentRef.current = false
       startRef.current = at
       needsStartRef.current = true
       lastRef.current = null
@@ -210,6 +245,9 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
       setRecording(videoId)
       setStatus('buffering')
       setTime({ current: 0, duration: 0 })
+      clearTimeout(slowRef.current)
+      // (Mixcloud's player keeps its own watch.)
+      if (!onMixcloud(videoId)) slowRef.current = setTimeout(() => needsStartRef.current && !userPausedRef.current && setStatus('error'), SLOW)
       if (onMixcloud(videoId)) {
         if (mixRef.current) mixRef.current.loadVideoById(videoId, length)
         else {
@@ -220,7 +258,10 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
           })
         }
       } else if (readyRef.current) playerRef.current.loadVideoById(videoId)
-      else pendingRef.current = videoId
+      else {
+        pendingRef.current = videoId
+        connectRef.current?.()
+      }
     },
     [mixHostRef],
   )
@@ -248,14 +289,15 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
     nextRef.current = startOne
   }, [startOne])
 
-  // Tunes into a station: its recording, or one of its several (`list`).
+  // Tunes into a station: its recording, or one of its several (`list`). `at`: the second to begin
+  // at, when a song was asked for; live, the clock decides.
   const load = useCallback(
-    (videoId, length, list) => {
+    (videoId, length, list, at = null) => {
       listRef.current = list ?? null
       failsRef.current = 0
       goneRef.current = []
       if (list) startOne()
-      else start(videoId, length)
+      else start(videoId, length, liveRef.current ? null : at)
     },
     [start, startOne],
   )
@@ -277,9 +319,20 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
     p.seekTo(liveStart(d), true)
   }, [start])
 
+  // Stopped before the player was there: it mustn't start once it is.
+  const callOff = useCallback(() => {
+    if (!pendingRef.current) return
+    pendingRef.current = null
+    unsentRef.current = true
+    userPausedRef.current = true
+    clearTimeout(slowRef.current)
+    setStatus('paused')
+  }, [])
+
   const toggle = useCallback(() => {
+    if (unsentRef.current) return start(videoIdRef.current, undefined, startRef.current)
     const p = pick()
-    if (!p) return
+    if (!p) return callOff()
     // Still tuning in counts as playing, as on the key: pressed then, it stops the station.
     // (1 and 3: playing and buffering, in YouTube's numbers.)
     const state = p.getPlayerState()
@@ -291,15 +344,15 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
       if (liveRef.current) goLive()
       p.playVideo()
     }
-  }, [goLive])
+  }, [callOff, goLive, start])
 
   // Quiet, whatever it was doing: playing, or still tuning in.
   const pause = useCallback(() => {
     const p = pick()
-    if (!p) return
+    if (!p) return callOff()
     userPausedRef.current = true
     p.pauseVideo()
-  }, [])
+  }, [callOff])
 
   const seek = useCallback((t) => {
     const p = pick()
@@ -344,7 +397,7 @@ export function useYouTubePlayer(hostRef, live, mixHostRef) {
   const setVolume = useCallback((v) => {
     volumeRef.current = v
     setVolumeState(v)
-    localStorage.setItem('radio:volume', String(v))
+    writeJson('radio:volume', v)
     const p = playerRef.current
     if (readyRef.current) {
       p.setVolume(v)
