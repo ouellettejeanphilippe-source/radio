@@ -1,14 +1,16 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { GAMES } from './stations.js'
-import { fold } from './util.js'
+import { find, gameLabel } from './catalog.js'
 import { CLOSE, HEART, Icon, SEARCH } from './icons.jsx'
 
 // Every station, as a plain list by game: where to look one up by name, DJ, genre or game.
-// It is the search too: typing narrows the list.
-export default function Directory({ stations, currentId, favs, onPick, onClose }) {
+// It is the search too: typing narrows the list, and brings the songs that match, which play from
+// their start (live, a song only brings its station: `onPick` sees to that).
+const MOST = 60
+
+export default function Directory({ currentId, favs, onPick, onClose }) {
   const [query, setQuery] = useState('')
-  const q = fold(query.trim())
-  const shown = stations.filter((st) => !q || st.search.includes(q))
+  const { stations: shown, songs } = useMemo(() => find(query), [query])
   return (
     <div className="directory" role="dialog" aria-modal="true" aria-label="Tous les postes">
       <div className="directory-inner">
@@ -19,8 +21,8 @@ export default function Directory({ stations, currentId, favs, onPick, onClose }
               className="search"
               type="search"
               name="q"
-              aria-label="Rechercher un poste, un DJ, un genre ou un jeu"
-              placeholder="Poste, DJ, genre ou jeu…"
+              aria-label="Rechercher un poste, un DJ, un genre, un jeu ou une chanson"
+              placeholder="Poste, jeu, genre, chanson…"
               autoComplete="off"
               autoCapitalize="none"
               autoCorrect="off"
@@ -57,7 +59,25 @@ export default function Directory({ stations, currentId, favs, onPick, onClose }
               </section>
             )
           })}
-          {!shown.length && <p className="tracks-none">Aucun poste trouvé.</p>}
+          {songs.length > 0 && (
+            <section>
+              <h2 className="legend">Chansons</h2>
+              {songs.slice(0, MOST).map(({ station, start, track, artist }) => (
+                <button key={`${station.id} ${start}`} className="track track--song" onClick={() => onPick(station, start)}>
+                  <span className="track-what">
+                    <span className="track-title">{track}</span>
+                    <span className="track-by">{artist}</span>
+                  </span>
+                  <span className="track-where">
+                    <span>{station.name}</span>
+                    <span>{gameLabel(station.game)}</span>
+                  </span>
+                </button>
+              ))}
+              {songs.length > MOST && <p className="tracks-none">Et {songs.length - MOST} autres : précise ta recherche.</p>}
+            </section>
+          )}
+          {!shown.length && !songs.length && <p className="tracks-none">Aucun poste ni chanson trouvé.</p>}
         </div>
       </div>
     </div>

@@ -20,6 +20,11 @@ const LFM_SECRET = import.meta.env.VITE_LASTFM_SECRET || ''
 
 // These recordings list "Title - Artist" instead of "Artist - Title".
 const TITLE_FIRST = new Set([
+  'OXBXGv8LlcY',
+  'RhJJjbLzfuk',
+  'BvYTwIoBEIE',
+  'Ur8DiWGxH64',
+  'rS5lLiJL-lE',
   '6x5lj1Ssd3Y',
   '8ecauPD5TTs',
   'a849BeTKco4',
@@ -46,9 +51,10 @@ const TITLE_FIRST = new Set([
   'ZF_ae0Nyb5A',
   '5EEEOXYH4f4',
 ])
-// Tracklist entries that aren't songs: ads, news, DJ bits, call-ins…
+// Tracklist entries that aren't songs: ads, news, DJ bits, call-ins… ("Commercial - Pisswasser").
+// The label has to be all there is before the dash: Talk Talk, "Call Me" and Weather Report are music.
 const NOT_SONG =
-  /^(commercials?|ads?|advert(isement)?s?|ident|intro|outro|news|weather|dj(?=\s*$)|guest|caller|call|segment|interlude|promo|jingle|station id|skit|break|talk|interview|\w+ call|mike and david show|weazel)\b/i
+  /^(commercials?|ads?|advert(isement)?s?|ident|intro|outro|news|weather|dj|guest|caller|call|segment|interlude|promo|jingle|station id|skit|break|talk|interview|\w+ call|mike and david show|weazel( news)?)(\s*#?\d+)?$/i
 
 const unquote = (s) =>
   s
@@ -63,16 +69,19 @@ export function parseSong(line, videoId) {
   let s = line
     .trim()
     .replace(/^[^\p{L}\p{N}("“!]+/u, '') // emoji / bullets
-    .replace(/^(song\s*)?\d+\s*[-–—.:]\s*/i, '') // "SONG 1 — " / "1 — "
+    .replace(/^song\s*[-–—:]\s*(?=.*\s[-–—])/i, '') // "Song - Artist - Title"
+    // "SONG 1 — " / "1 — ", but not a title that is a number ("1901 - Phoenix", "Song 2 - Blur").
+    .replace(/^(song\s*)?\d+\s*[-–—.:]\s*(?=.*\s[-–—])/i, '')
   if (/^\(.*\)$/.test(s)) s = s.slice(1, -1)
   const m = s.match(/^(.+?)\s+[-–—]\s*(.+)$/)
   if (!m) return null
   let [, artist, track] = m
+  if (NOT_SONG.test(unquote(artist))) return null
   if (TITLE_FIRST.has(videoId)) [artist, track] = [track, artist]
   artist = unquote(artist)
   if ((artist.match(/\(/g) || []).length > (artist.match(/\)/g) || []).length) artist += ')'
   track = unquote(track)
-  if (!artist || !track || NOT_SONG.test(artist) || NOT_SONG.test(track)) return null
+  if (!artist || !track) return null
   return { artist, track }
 }
 

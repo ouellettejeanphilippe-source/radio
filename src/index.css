@@ -1185,6 +1185,25 @@ input[type='range']:disabled {
   color: var(--dial);
 }
 
+/* A song found by the search, and on the right the station that plays it. */
+.directory .track--song {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+}
+.track-where {
+  display: grid;
+  gap: 1px;
+  max-width: 40vw;
+  color: var(--legend-3);
+  font-size: 12px;
+  text-align: right;
+}
+.track-where > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Choosing a game, and the favourites: a sheet that comes up from the bottom on a phone, a panel
    in the middle of the screen on a computer. */
 .picker-backdrop {
@@ -2024,12 +2043,18 @@ input[type='range']:disabled {
   margin-top: 16px;
   font-size: 15px;
 }
+section > .choice-row:first-child {
+  margin-top: 0;
+}
 .choice-row > .scrobble-help {
   display: block;
   margin: 4px 0 0;
 }
 .choice-row .modes {
   margin-top: 10px;
+}
+.choice-row .modes--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .credits {
   margin-top: 10px;

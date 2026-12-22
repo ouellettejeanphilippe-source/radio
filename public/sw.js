@@ -1,6 +1,27 @@
-const CACHE = 'radio-v2'
+const CACHE = 'radio-v3'
 
-self.addEventListener('install', () => self.skipWaiting())
+// Keeps a page as the offline fallback, always under the same name (an address can carry a login
+// token), with the built files it names; those of earlier versions are let go.
+async function keepPage(res) {
+  const cache = await caches.open(CACHE)
+  const html = await res.clone().text()
+  const files = [...new Set(html.match(/assets\/[\w.-]+/g))].map((f) => new URL(f, self.registration.scope).href)
+  if (!files.length) return
+  const kept = (await cache.keys()).map((r) => r.url)
+  await cache.addAll(files.filter((f) => !kept.includes(f)))
+  await cache.put('./', res)
+  await Promise.all(kept.filter((u) => u.includes('/assets/') && !files.includes(u)).map((u) => cache.delete(u)))
+}
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting()
+  // From the first visit on, the app opens without a network. (Failing that, the next page does it.)
+  event.waitUntil(
+    fetch('./')
+      .then((res) => res.ok && keepPage(res))
+      .catch(() => {}),
+  )
+})
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -23,24 +44,23 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone()
-          caches.open(CACHE).then((c) => c.put(req, copy))
+          if (res.ok) event.waitUntil(keepPage(res.clone()).catch(() => {}))
           return res
         })
-        .catch(() => caches.match(req).then((r) => r || caches.match('./'))),
+        .catch(() => caches.match('./').then((r) => r || Response.error())),
     )
     return
   }
 
   // Built assets have hashed names, so cache-first is safe.
   event.respondWith(
-    caches.match(req).then(
+    caches.match(req, { ignoreVary: true }).then(
       (cached) =>
         cached ||
         fetch(req).then((res) => {
           if (res.ok) {
             const copy = res.clone()
-            caches.open(CACHE).then((c) => c.put(req, copy))
+            event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)))
           }
           return res
         }),

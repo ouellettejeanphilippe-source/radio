@@ -1,3 +1,5 @@
+import { writeJson } from './storage.js'
+
 // Per-video listening history:
 // { [videoId]: { d: duration, iv: [[start, end], ...], p: last position, t: last change, r: last reset } }
 const KEY = 'radio:heard'
@@ -21,9 +23,7 @@ export function readHeard() {
   }
 }
 
-function writeHeard(all) {
-  localStorage.setItem(KEY, JSON.stringify(all))
-}
+const writeHeard = (all) => writeJson(KEY, all)
 
 function merge(list, d) {
   const sorted = list.map(([a, b]) => [a, b]).sort((a, b) => a[0] - b[0])
